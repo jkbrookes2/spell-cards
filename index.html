@@ -1886,7 +1886,8 @@
 
             try {
                 const text = await file.text();
-                allSpells = JSON.parse(text);
+                const parsed = JSON.parse(text);
+                allSpells = Array.isArray(parsed) ? parsed : (parsed.spell ?? parsed.spells ?? []);
                 document.getElementById('srdBanner').style.display = 'none';
                 populateSourceDropdown();
                 populateSubclassDropdown();
