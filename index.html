@@ -1274,6 +1274,14 @@
         let allSpells = [];
         let selectedSpells = new Set();
 
+        function spellKey(spell) { return `${spell.name}|${spell.source ?? ''}`; }
+        function resolveKey(key) {
+            const i = key.lastIndexOf('|');
+            const name = key.slice(0, i);
+            const source = key.slice(i + 1);
+            return allSpells.find(s => s.name === name && (s.source ?? '') === source);
+        }
+
         // DOM elements
         const fileInput = document.getElementById('fileInput');
         const classSelect = document.getElementById('classSelect');
@@ -2422,8 +2430,8 @@
                 if (selectedSchool && spell.school !== selectedSchool) return;
                 if (selectedSource && (spell.source || 'PHB') !== selectedSource) return;
 
-                if (!selectedSpells.has(spell.name)) {
-                    selectedSpells.add(spell.name);
+                if (!selectedSpells.has(spellKey(spell))) {
+                    selectedSpells.add(spellKey(spell));
                     added++;
                 }
             });
@@ -2454,11 +2462,11 @@
             }
 
             autocomplete.innerHTML = matches.map((spell, i) => `
-                <div class="autocomplete-item" data-name="${spell.name}">
+                <div class="autocomplete-item" data-key="${spellKey(spell)}">
                     <div>${spell.name}</div>
                     <div class="spell-meta">
                         ${spell.level === 0 ? 'Cantrip' : `Level ${spell.level}`}
-                        ${spell.school} | ${spell.classes?.join(', ') || 'No class'}
+                        ${spell.school} | ${spell.source ?? 'Unknown'} | ${spell.classes?.join(', ') || 'No class'}
                     </div>
                 </div>
             `).join('');
@@ -2481,7 +2489,7 @@
                 items.forEach((item, i) => item.classList.toggle('selected', i === selectedIndex));
             } else if (e.key === 'Enter' && selectedIndex >= 0) {
                 e.preventDefault();
-                addSpell(items[selectedIndex].dataset.name);
+                addSpell(items[selectedIndex].dataset.key);
                 spellSearch.value = '';
                 autocomplete.classList.remove('active');
             } else if (e.key === 'Escape') {
@@ -2492,7 +2500,7 @@
         autocomplete.addEventListener('click', (e) => {
             const item = e.target.closest('.autocomplete-item');
             if (item) {
-                addSpell(item.dataset.name);
+                addSpell(item.dataset.key);
                 spellSearch.value = '';
                 autocomplete.classList.remove('active');
             }
@@ -2505,15 +2513,15 @@
         });
 
         // Add/remove spells
-        function addSpell(name) {
-            if (!selectedSpells.has(name)) {
-                selectedSpells.add(name);
+        function addSpell(key) {
+            if (!selectedSpells.has(key)) {
+                selectedSpells.add(key);
                 updateSelectedSpellsList();
             }
         }
 
-        function removeSpell(name) {
-            selectedSpells.delete(name);
+        function removeSpell(key) {
+            selectedSpells.delete(key);
             updateSelectedSpellsList();
         }
 
@@ -2527,15 +2535,15 @@
 
             // Sort by level then name
             const sorted = Array.from(selectedSpells)
-                .map(name => allSpells.find(s => s.name === name))
+                .map(key => resolveKey(key))
                 .filter(Boolean)
                 .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
 
             selectedSpellsList.innerHTML = sorted.map(spell => `
                 <span class="spell-tag">
                     <span class="level-badge">${spell.level === 0 ? 'C' : spell.level}</span>
-                    ${spell.name}
-                    <button onclick="removeSpell('${spell.name.replace(/'/g, "\\'")}')">&times;</button>
+                    ${spell.name}${spell.source ? ` <span style="font-size:10px;color:#888;">(${spell.source})</span>` : ''}
+                    <button onclick="removeSpell('${spellKey(spell).replace(/'/g, "\\'")}')">&times;</button>
                 </span>
             `).join('');
 
@@ -2573,7 +2581,7 @@
             if (!name || !lists[name]) return;
 
             selectedSpells = new Set(lists[name]);
-            const missing = Array.from(selectedSpells).filter(name => !allSpells.find(s => s.name === name));
+            const missing = Array.from(selectedSpells).filter(key => !resolveKey(key));
             updateSelectedSpellsList();
             let msg = `Loaded spell list "${name}" (${selectedSpells.size} spells)`;
             if (missing.length > 0) {
@@ -2607,12 +2615,12 @@
             const spellsParam = params.get('spells');
             if (!spellsParam) return;
 
-            const names = spellsParam.split(',').map(n => decodeURIComponent(n.trim())).filter(Boolean);
+            const keys = spellsParam.split(',').map(n => decodeURIComponent(n.trim())).filter(Boolean);
             let added = 0, skipped = 0;
-            names.forEach(name => {
-                const spell = allSpells.find(s => s.name.toLowerCase() === name.toLowerCase());
+            keys.forEach(key => {
+                const spell = resolveKey(key);
                 if (spell) {
-                    selectedSpells.add(spell.name);
+                    selectedSpells.add(spellKey(spell));
                     added++;
                 } else {
                     skipped++;
@@ -2635,7 +2643,7 @@
                 return;
             }
             const sorted = Array.from(selectedSpells)
-                .map(name => allSpells.find(s => s.name === name))
+                .map(key => resolveKey(key))
                 .filter(Boolean)
                 .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
                 .map(s => s.name);
@@ -2656,8 +2664,8 @@
             names.forEach(name => {
                 const spell = allSpells.find(s => s.name.toLowerCase() === name.toLowerCase());
                 if (spell) {
-                    if (!selectedSpells.has(spell.name)) {
-                        selectedSpells.add(spell.name);
+                    if (!selectedSpells.has(spellKey(spell))) {
+                        selectedSpells.add(spellKey(spell));
                         added++;
                     }
                 } else {
@@ -2677,7 +2685,7 @@
                 return;
             }
             const spells = Array.from(selectedSpells)
-                .map(name => allSpells.find(s => s.name === name))
+                .map(key => resolveKey(key))
                 .filter(Boolean)
                 .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
             const data = JSON.stringify(spells, null, 2);
@@ -2713,11 +2721,11 @@
                     if (arr.length > 0 && typeof arr[0] === 'object' && arr[0].name) {
                         // Full spell objects — add to allSpells and select them
                         arr.forEach(spell => {
-                            if (!allSpells.find(s => s.name === spell.name)) {
+                            if (!allSpells.find(s => s.name === spell.name && (s.source ?? '') === (spell.source ?? ''))) {
                                 allSpells.push(spell);
                             }
-                            if (!selectedSpells.has(spell.name)) {
-                                selectedSpells.add(spell.name);
+                            if (!selectedSpells.has(spellKey(spell))) {
+                                selectedSpells.add(spellKey(spell));
                                 added++;
                             }
                         });
@@ -2725,8 +2733,8 @@
                         // Array of spell name strings
                         arr.forEach(name => {
                             const spell = allSpells.find(s => s.name.toLowerCase() === String(name).toLowerCase());
-                            if (spell && !selectedSpells.has(spell.name)) {
-                                selectedSpells.add(spell.name);
+                            if (spell && !selectedSpells.has(spellKey(spell))) {
+                                selectedSpells.add(spellKey(spell));
                                 added++;
                             } else if (!spell) {
                                 skipped++;
@@ -2738,8 +2746,8 @@
                     const names = text.split(/[\n,]+/).map(n => n.trim()).filter(Boolean);
                     names.forEach(name => {
                         const spell = allSpells.find(s => s.name.toLowerCase() === name.toLowerCase());
-                        if (spell && !selectedSpells.has(spell.name)) {
-                            selectedSpells.add(spell.name);
+                        if (spell && !selectedSpells.has(spellKey(spell))) {
+                            selectedSpells.add(spellKey(spell));
                             added++;
                         } else if (!spell) {
                             skipped++;
@@ -2765,7 +2773,7 @@
             }
 
             const spells = Array.from(selectedSpells)
-                .map(name => allSpells.find(s => s.name === name))
+                .map(key => resolveKey(key))
                 .filter(Boolean)
                 .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
 
@@ -2840,7 +2848,7 @@
 
                     <div class="card-footer">
                         <span class="card-classes">${(spell.classes || []).join(', ')}</span>
-                        <span class="card-source">${spell.source || ''}</span>
+                        <span class="card-source">${spell.source ?? 'Unknown'}</span>
                     </div>
                 </div>
             `;
